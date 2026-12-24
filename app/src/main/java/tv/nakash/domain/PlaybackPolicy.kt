@@ -10,8 +10,10 @@ object PlaybackPolicy {
     }
     fun archiveMinutes(start: Long, end: Long): Int = ((end - start).coerceAtLeast(60) + 59).div(60).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-    /** The newest archive minutes lag the broadcast; catch-up never asks for anything closer to live than this. */
-    const val LIVE_EDGE_SEC = 120L
+    /** Catch-up never asks for anything closer to live than this. The provider serves the archive up to a few seconds ago. */
+    const val LIVE_EDGE_SEC = 30L
+    /** A catch-up chunk that ends this close to the broadcast hands over to live instead of asking for another tiny chunk. */
+    const val CHAIN_TO_LIVE_SEC = 180L
     /** One timeshift request covers at most this much; playback chains the next chunk when it ends. */
     const val CHUNK_MAX_MIN = 360
 
@@ -35,11 +37,14 @@ object PlaybackPolicy {
      */
     fun timeshiftMinutes(start: Long, now: Long): Int = ((now - start) / 60 + FUTURE_MARGIN_MIN).coerceIn(1, CHUNK_MAX_MIN.toLong()).toInt()
 
-    /** Rewinding from live lands at least this far back, where the archive is certain to exist. */
-    fun rewindLimit(now: Long): Long = now - LIVE_EDGE_SEC - 60
+    /** The provider takes whole minutes only: the nearest one, so a one-minute step back is not stretched to almost two. */
+    fun nearestMinute(epoch: Long): Long = (epoch + 30) / 60 * 60
 
-    /** Close enough to the broadcast that catch-up should hand over to the live stream. */
-    fun nearLive(epoch: Long, now: Long): Boolean = now - epoch < LIVE_EDGE_SEC + 60
+    /** Close enough to the broadcast that choosing this moment simply means live. */
+    fun nearLive(epoch: Long, now: Long): Boolean = now - epoch < LIVE_EDGE_SEC
+
+    /** A chunk ended at [epoch]: whether to go to live rather than chain another chunk. */
+    fun chainToLive(epoch: Long, now: Long): Boolean = now - epoch < CHAIN_TO_LIVE_SEC
 
     /** Scrub step for the n-th rapid press in a row: taps move a minute, holding accelerates to 5 and 15. */
     fun scrubStepSeconds(streak: Int): Long = when { streak < 4 -> 60; streak < 10 -> 300; else -> 900 }

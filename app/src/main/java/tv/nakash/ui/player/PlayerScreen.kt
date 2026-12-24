@@ -156,8 +156,9 @@ class PlayerViewModel @Inject constructor(
     fun playAt(ch: ChannelEntity, epoch: Long) {
         val now = System.currentTimeMillis() / 1000
         if (PlaybackPolicy.nearLive(epoch, now)) { if (controller.state.value.request !is PlayRequest.Live) controller.play(PlayRequest.Live(ch)); return }
-        val p = programAt(epoch) ?: EpgEntity("${ch.epgChannelId}:$epoch", ch.epgChannelId ?: "", epoch, epoch + 3600, ch.displayName, "", false)
-        controller.play(PlayRequest.Archive(ch, p, epoch - p.start))
+        val at = PlaybackPolicy.nearestMinute(epoch)
+        val p = programAt(at) ?: EpgEntity("${ch.epgChannelId}:$at", ch.epgChannelId ?: "", at, at + 3600, ch.displayName, "", false)
+        controller.play(PlayRequest.Archive(ch, p, at - p.start))
     }
     /**
      * What already aired on this channel and is still in its archive, newest first. The provider's guide sometimes
@@ -276,12 +277,12 @@ private fun PlayerScreenContent(nav:NavHostController,vm:PlayerViewModel) {
         scrubStreak = if (t - lastScrubAt < 650) scrubStreak + 1 else 0
         lastScrubAt = t
         val now = nowSec()
+        // From live the first ◀ only opens the timeline, still at the broadcast; every press after it moves.
+        if (dir < 0 && archive == null && scrubEpoch == null) { scrubStreak = 0; scrubEpoch = now; return }
         val base = scrubEpoch ?: wallClock()
         val stepped = base + dir * PlaybackPolicy.scrubStepSeconds(scrubStreak)
-        var target = vm.snap(base, stepped)
+        val target = vm.snap(base, stepped)
         if (target != stepped) { scrubPauseUntil = t + 450; scrubStreak = 0 }
-        // Going back always lands where the archive exists: the first ◀ from live replays the last few minutes.
-        if (dir < 0) target = minOf(target, PlaybackPolicy.rewindLimit(now))
         scrubEpoch = target.coerceIn(now - ch.archiveDays * 86400L + 60, now)
     }
     fun commitScrub() { val t = scrubEpoch ?: return; scrubEpoch = null; channel?.let { vm.playAt(it, t) } }

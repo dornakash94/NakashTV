@@ -446,7 +446,7 @@ class PlayerController @Inject constructor(
         // Catch-up that reached what the provider had recorded when it was requested: the stream is over even if
         // the connection lingers. Continue right away instead of sitting on a spinner until it closes.
         val archive = _state.value.request as? PlayRequest.Archive
-        if (archive != null && _state.value.archiveStart + player.currentPosition / 1000 >= chunkRequestedAt - 90) {
+        if (archive != null && player.currentPosition > 20_000 && _state.value.archiveStart + player.currentPosition / 1000 >= chunkRequestedAt - 90) {
             stallJob = scope.launch { delay(2_500); if (player.playbackState == Player.STATE_BUFFERING) continueTimeshift(archive) }
             return
         }
@@ -609,7 +609,7 @@ class PlayerController @Inject constructor(
         val now = System.currentTimeMillis() / 1000
         val reached = _state.value.archiveStart + player.currentPosition / 1000
         val playedMs = System.currentTimeMillis() - chunkStartedAt
-        if (PlaybackPolicy.nearLive(reached, now) || playedMs < 20_000) {
+        if (PlaybackPolicy.chainToLive(reached, now) || playedMs < 20_000) {
             pendingToast = "הגעת לשידור החי"
             play(PlayRequest.Live(req.channel))
             return

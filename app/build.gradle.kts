@@ -16,8 +16,8 @@ android {
         testInstrumentationRunner = "tv.nakash.TvSmokeRunner"
         minSdk = 24
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.5.8"
+        versionCode = 29
+        versionName = "0.5.9"
         buildConfigField("String", "USER_AGENT", "\"NakashTV/0.1 (Android TV)\"")
         // Built-in TMDB key so no one has to type it on the TV. Set `tmdb.apiKey=...` in local.properties (not in git)
         // or the NAKASHTV_TMDB_KEY environment variable on the build machine. Empty = TMDB extras off until set in Settings.
@@ -48,7 +48,7 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2025.07.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")

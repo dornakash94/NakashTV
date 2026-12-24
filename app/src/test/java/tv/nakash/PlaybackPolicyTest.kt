@@ -40,13 +40,21 @@ class PlaybackPolicyTest {
         assertEquals(PlaybackPolicy.CHUNK_MAX_MIN,PlaybackPolicy.timeshiftMinutes(now-86400,now))
         assertEquals(PlaybackPolicy.FUTURE_MARGIN_MIN,PlaybackPolicy.timeshiftMinutes(now-30,now))
     }
-    @Test fun rewindingFromLiveLandsWhereTheArchiveExists() {
+    @Test fun aOneMinuteStepBackFromLiveStaysAboutAMinute() {
+        for (now in 1_000_000L..1_000_059L) {
+            assertFalse(PlaybackPolicy.nearLive(now-60,now))
+            val behind=now-PlaybackPolicy.timeshiftStart(PlaybackPolicy.nearestMinute(now-60),now,7)
+            assertTrue("behind=$behind",behind in 30..90)
+        }
+    }
+    @Test fun aChunkEndingNearTheBroadcastGoesToLive() {
         val now=1_000_000L
-        assertFalse(PlaybackPolicy.nearLive(PlaybackPolicy.rewindLimit(now),now))
+        assertTrue(PlaybackPolicy.chainToLive(now-170,now))
+        assertFalse(PlaybackPolicy.chainToLive(now-200,now))
     }
     @Test fun nearLiveHandsOverToTheBroadcast() {
         val now=1_000_000L
-        assertTrue(PlaybackPolicy.nearLive(now-60,now))
+        assertTrue(PlaybackPolicy.nearLive(now-20,now))
         assertFalse(PlaybackPolicy.nearLive(now-600,now))
     }
     @Test fun scrubbingAcceleratesWhenHeld() {
