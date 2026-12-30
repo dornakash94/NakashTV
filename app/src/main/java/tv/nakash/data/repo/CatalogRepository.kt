@@ -70,6 +70,9 @@ class CatalogRepository @Inject constructor(
     val signedIn get() = api.signedIn
     private val liveLock = Mutex(); private val vodLock = Mutex(); private val seriesLock = Mutex()
 
+    suspend fun withSyncPaused(block: suspend () -> Unit) =
+        liveLock.withLock { vodLock.withLock { seriesLock.withLock { block() } } }
+
     suspend fun syncLive() = single(liveLock) { withContext(Dispatchers.IO) {
         val cats = api.api().liveCategories()
         val streams = api.api().liveStreams()

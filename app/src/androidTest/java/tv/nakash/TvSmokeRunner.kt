@@ -7,16 +7,33 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import tv.nakash.data.local.*
 
 /** Runs on an isolated emulator. Seeds synthetic data; never connects to a subscriber account. */
 class TvSmokeRunner : Instrumentation() {
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var accountOnly = false
+    private var keyboardOnly = false
+    private var providerFixture: String? = null
+    override fun onCreate(arguments: Bundle?) {
+        keyboardOnly = arguments?.getString("suite") == "keyboard"
+        accountOnly = keyboardOnly || arguments?.getString("suite") == "account"
+        providerFixture = arguments?.getString("providerFixture")
+        super.onCreate(arguments)
+        start()
+    }
     override fun onStart() {
         val result=Bundle()
         try {
             val access=EntryPointAccessors.fromApplication(targetContext.applicationContext,SmokeAccess::class.java)
             check(access.account().current()?.username.let { it==null || it=="fixture" }) { "Run only on an isolated test emulator, never a subscriber account" }
+            if (accountOnly) {
+                testAccountFlow(access)
+                result.putString("stream", if (keyboardOnly) "PASS: server choices, manual URL retention and all inputs above the keyboard."
+                    else "PASS: server choices, manual URL, keyboard visibility, logout cleanup and second-account isolation.")
+                finish(-1, result)
+                return
+            }
             val db=access.database()
             runBlocking { db.clearAllTables() }
             runOnMainSync { access.account().clear() }
@@ -69,6 +86,120 @@ class TvSmokeRunner : Instrumentation() {
             finish(0,result)
         }
     }
+    private fun testAccountFlow(access: SmokeAccess) {
+        runBlocking {
+            access.profiles().clearAll()
+            access.account().clear()
+        }
+        startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitText("שלושה פרטים")
+        click("https://sbtv.vip")
+        waitText("בחירת שרת")
+        click("http://ilvip.net:80")
+        click("http://ilvip.net:80")
+        click("הזנת כתובת ידנית")
+        check(nodes(uiAutomation.rootInActiveWindow).any { it.isEditable })
+        val manualUrl = "https://example.com:8443/service/"
+        val urlField = nodes(uiAutomation.rootInActiveWindow).first { it.isEditable }
+        check(urlField.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, manualUrl)
+        }))
+
+        val service = uiAutomation.serviceInfo
+        service.flags = service.flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        uiAutomation.serviceInfo = service
+        repeat(3) { index ->
+            if (index == 0) {
+                nodes(uiAutomation.rootInActiveWindow).first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            } else {
+                sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+                Thread.sleep(500)
+            }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            var keyboardTop: Int? = null
+            repeat(50) {
+                if (keyboardTop == null) {
+                    keyboardTop = uiAutomation.windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                        ?.let { android.graphics.Rect().apply { it.getBoundsInScreen(this) }.top }
+                    Thread.sleep(100)
+                }
+            }
+            check(keyboardTop != null) { "Keyboard did not open for input $index" }
+            Thread.sleep(500)
+            val focused = nodes(uiAutomation.windows.first { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.root)
+                .first { it.isEditable && it.isFocused }
+            val bounds = android.graphics.Rect().apply { focused.getBoundsInScreen(this) }
+            check(bounds.height() > 0 && bounds.bottom <= keyboardTop!!) { "Input $index hidden by keyboard: $bounds, keyboard top=$keyboardTop" }
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            Thread.sleep(300)
+        }
+        scrollLogin(false)
+        click("הזנת כתובת ידנית")
+        click("https://sbtv.vip")
+        check(find(manualUrl) == null)
+        click("https://sbtv.vip")
+        click("הזנת כתובת ידנית")
+        check(nodes(uiAutomation.rootInActiveWindow).first { it.isEditable }.text.toString().contains(manualUrl))
+        scrollLogin(true)
+        click("כניסה")
+        scrollLogin(true)
+        waitText("יש למלא")
+        if (keyboardOnly) return
+
+        repeat(2) { accountIndex ->
+            if (accountIndex == 0 && providerFixture != null) {
+                val values = listOf(providerFixture!!, "fixture", "fixture")
+                nodes(uiAutomation.rootInActiveWindow).filter { it.isEditable }.forEachIndexed { index, field ->
+                    check(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, values[index])
+                    }))
+                }
+                click("כניסה")
+                repeat(100) { if (access.account().current() == null) Thread.sleep(100) }
+                check(access.account().current()?.baseUrl == Account.normalizeBaseUrl(providerFixture!!))
+            }
+            runOnMainSync {
+                if (accountIndex != 0 || providerFixture == null) {
+                    access.account().save(Account("https://127.0.0.1:${9 + accountIndex}/", "fixture", "fixture"))
+                }
+                access.profiles().choose(access.profiles().add("Fixture $accountIndex", 0))
+            }
+            runBlocking {
+                access.profiles().db(access.profiles().current.value!!.id).user()
+                    .addFavorite(FavoriteEntity("movie:101", "movie", "101", 1L))
+                access.database().channels().upsertCategories(listOf(CategoryEntity(1, "live", "Fixture", "Fixture", 0)))
+            }
+            click("הגדרות", description = true)
+            click("חשבון")
+            click("התנתקות")
+            waitText("להתנתק מהחשבון?")
+            click("ביטול")
+            check(access.account().current() != null) { "Cancel signed the user out" }
+            click("התנתקות")
+            waitText("להתנתק מהחשבון?")
+            var confirm = nodes(uiAutomation.rootInActiveWindow).last { it.text?.toString() == "התנתקות" }
+            while (!confirm.isClickable) confirm = confirm.parent
+            check(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitText("שלושה פרטים")
+            check(access.account().current() == null)
+            check(access.profiles().all.value.isEmpty() && access.profiles().current.value == null)
+            check(targetContext.databaseList().none { it.startsWith("profile_") })
+            check(runBlocking { access.database().channels().categories("live").first().isEmpty() })
+            check(!access.session().loggingOut.value)
+            check(access.session().error.value == null)
+            check(find("יש למלא") == null) { "Previous login state survived logout" }
+        }
+    }
+
+    private fun scrollLogin(forward: Boolean) {
+        repeat(4) {
+            nodes(uiAutomation.rootInActiveWindow).firstOrNull { it.isScrollable }?.performAction(
+                if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+            )
+            Thread.sleep(150)
+        }
+    }
+
     private fun nodes(n:AccessibilityNodeInfo?):List<AccessibilityNodeInfo> = if(n==null) emptyList() else listOf(n)+(0 until n.childCount).flatMap {nodes(n.getChild(it))}
     private fun find(text:String,description:Boolean=false):AccessibilityNodeInfo? = nodes(uiAutomation.rootInActiveWindow).firstOrNull {
         (if(description) it.contentDescription?.toString() else it.text?.toString())?.contains(text)==true

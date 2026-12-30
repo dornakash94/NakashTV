@@ -22,6 +22,12 @@
 לאחר התקנת שני קובצי ה־APK באמולטור הבדיקה:
 `adb shell am instrument -w tv.nakash.test/tv.nakash.TvSmokeRunner`
 
+Account-flow regression (on an isolated emulator only):
+`adb shell am instrument -w -e suite account tv.nakash.test/tv.nakash.TvSmokeRunner`
+Checks both server presets, manual URL retention, all three inputs above the keyboard,
+logout cancellation, local cleanup, and a second account without stale login/profile state.
+Use `-e suite keyboard` for just the server/keyboard checks on a compact display.
+
 צילומי הבדיקה נשמרים בתיקיית הקבצים החיצוניים של אפליקציית הבדיקה. חשבון הבדיקה נמחק בסיום ריצה מוצלחת.
 
 ## לפני אישור להפצה

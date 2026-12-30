@@ -29,7 +29,8 @@ class AccountStore @Inject constructor(@ApplicationContext ctx: Context) {
     val account: StateFlow<Account?> = _account
     fun current(): Account? = _account.value
     fun save(a: Account) { prefs.edit().putString("base", a.baseUrl).putString("user", a.username).putString("pass", a.password).apply(); _account.value = a }
-    fun clear() { prefs.edit().clear().apply(); _account.value = null }
+    // Logout must reach disk before the UI reports success, even if the TV stops the process immediately.
+    fun clear() { check(prefs.edit().clear().commit()) { "Could not clear account" }; _account.value = null }
     private fun read(): Account? {
         val b = prefs.getString("base", null) ?: return null
         return Account(b, prefs.getString("user", "") ?: "", prefs.getString("pass", "") ?: "")
