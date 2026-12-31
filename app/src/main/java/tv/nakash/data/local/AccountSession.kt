@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.nakash.data.profile.ProfileStore
@@ -27,6 +29,7 @@ class AccountSession @Inject constructor(
     private val db: NakashDb,
     private val player: PlayerController,
     private val preview: PreviewPlayer,
+    private val http: okhttp3.OkHttpClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _loggingOut = MutableStateFlow(false)
@@ -58,13 +61,17 @@ class AccountSession @Inject constructor(
                 initialSync?.cancel()
                 withContext(Dispatchers.IO) {
                     sync.clearAccount {
-                        catalog.withSyncPaused {
+                        // A catalog or guide download can take minutes on a weak box: drop it instead of waiting for it.
+                        // Repeated, because a running sync goes on to its next request. Profile sync already finished here.
+                        val drop = scope.launch(Dispatchers.IO) { while (isActive) { http.dispatcher.cancelAll(); epg.cancelDownload(); delay(250) } }
+                        try { catalog.withSyncPaused {
                             epg.withSyncPaused {
+                                drop.cancel()
                                 db.clearAllTables()
                                 profiles.clearAll()
                                 accounts.clear()
                             }
-                        }
+                        } } finally { drop.cancel() }
                     }
                 }
             } catch (_: Exception) {

@@ -93,10 +93,10 @@ class TvSmokeRunner : Instrumentation() {
         }
         startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         waitText("שלושה פרטים")
-        click("https://sbtv.vip")
+        click("http://ilvip.net:80")
         waitText("בחירת שרת")
-        click("http://ilvip.net:80")
-        click("http://ilvip.net:80")
+        click("https://sbtv.vip")
+        click("https://sbtv.vip")
         click("הזנת כתובת ידנית")
         check(nodes(uiAutomation.rootInActiveWindow).any { it.isEditable })
         val manualUrl = "https://example.com:8443/service/"

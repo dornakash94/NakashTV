@@ -89,7 +89,7 @@ class LoginViewModel @Inject constructor(
 
 @Composable
 fun LoginScreen(vm: LoginViewModel = hiltViewModel()) {
-    var serverChoice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(LoginServer.Sbtv) }
+    var serverChoice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(LoginServer.Ilvip) }
     var manualServer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var choosingServer by remember { mutableStateOf(false) }
     var user by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -177,8 +177,9 @@ fun LoginScreen(vm: LoginViewModel = hiltViewModel()) {
 }
 
 enum class LoginServer(val label: String, private val baseUrl: String?) {
-    Sbtv("https://sbtv.vip", "https://sbtv.vip"),
+    // First and preselected: the login goes to whatever is chosen here. Keep ":80": synced profiles are keyed by the exact address.
     Ilvip("http://ilvip.net:80", "http://ilvip.net:80"),
+    Sbtv("https://sbtv.vip", "https://sbtv.vip"),
     Manual("הזנת כתובת ידנית", null);
 
     fun url(manualUrl: String) = baseUrl ?: manualUrl

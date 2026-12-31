@@ -133,3 +133,9 @@ Catch-up works again. On 2026-12-23 the provider started redirecting catch-up to
 Crash fixed: "Release should only be called once" (four reports on 0.5.8, three boxes). A Compose foundation 1.7 bug: a focused card in a row nested in a list, whose list item is reused, releases its pin twice. Reproduced on the emulator in about a second with a list of rows that changes at random under focus; with Compose 1.8.3 (BOM 2025.07.00) the same test ran 30 s (362 rounds) with no crash.
 
 Rewinding from live no longer jumps 3 minutes back: the first ◀ opens the timeline at the broadcast, each press after it moves a minute (5 and 15 when held). The archive is served up to a few seconds ago and keeps flowing while it is recorded, so `LIVE_EDGE_SEC` is 30 s instead of 120. The provider takes whole minutes, so a one-minute step lands 30–90 s back. Handing over to live when a chunk ends keeps its 3-minute threshold (`CHAIN_TO_LIVE_SEC`).
+
+## Release 0.5.10 (2026-12-31)
+
+Movies and episodes the provider redirects to `source0-vip.net` play again (blocked by the network security policy; five reports from a Google TV Streamer on 0.5.9). Host approved by the user; The Cage S02E01, which had failed there, plays on the emulator.
+
+Pull request #1 by Maor (mamaorha): a server picker on the login screen, inputs stay above the keyboard, and logout runs outside the Settings screen and finishes its cleanup before reporting success. Changed on merge: `http://ilvip.net:80` is listed first and preselected (the login is sent to whichever server is selected), and logout drops a running catalog or guide download instead of waiting for it. With a guide download that never ends, the original stayed on "מתנתקים…"; `cancelAll()` alone did not help, because the guide's body is read after `execute()` returns, so `EpgRepository.cancelDownload()` cancels that call itself. The preset keeps its ":80": synced profiles are keyed by a hash that includes the exact address.

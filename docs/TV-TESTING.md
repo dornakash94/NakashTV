@@ -24,7 +24,7 @@
 
 Account-flow regression (on an isolated emulator only):
 `adb shell am instrument -w -e suite account tv.nakash.test/tv.nakash.TvSmokeRunner`
-Checks both server presets, manual URL retention, all three inputs above the keyboard,
+Checks both server presets (ilvip.net is preselected), manual URL retention, all three inputs above the keyboard,
 logout cancellation, local cleanup, and a second account without stale login/profile state.
 Use `-e suite keyboard` for just the server/keyboard checks on a compact display.
 

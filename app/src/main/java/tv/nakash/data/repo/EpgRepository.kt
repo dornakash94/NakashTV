@@ -63,9 +63,13 @@ class EpgRepository @Inject constructor(
     private val xmltvLock = kotlinx.coroutines.sync.Mutex()
     suspend fun withSyncPaused(block: suspend () -> Unit) = xmltvLock.withLock { block() }
 
+    /** The guide being downloaded. Its body is read after execute() returns, so the client's cancelAll() no longer knows it. */
+    @Volatile private var guideCall: okhttp3.Call? = null
+    fun cancelDownload() { guideCall?.cancel() }
+
     suspend fun syncXmltv() = CatalogRepository.single(xmltvLock) { withContext(Dispatchers.IO) {
         val url = api.urls().xmltv()
-        val resp = client.newCall(Request.Builder().url(url).build()).execute()
+        val resp = client.newCall(Request.Builder().url(url).build()).also { guideCall = it }.execute()
         if (!resp.isSuccessful) { resp.close(); error("xmltv ${resp.code}") }
         val names = HashMap<String, String>()
         val parser = XmlPullParserFactory.newInstance().newPullParser()
