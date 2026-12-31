@@ -19,11 +19,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import androidx.tv.material3.*
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import tv.nakash.data.local.*
 import tv.nakash.data.repo.*
 import tv.nakash.player.*
@@ -35,7 +33,7 @@ import javax.inject.Inject
 @Composable fun SearchScreen(nav: NavHostController) = tv.nakash.ui.search.TvSearchScreen(nav)
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(val profiles:tv.nakash.data.profile.ProfileStore, private val profileSync:tv.nakash.data.profile.ProfileSync, private val account: AccountStore, private val catalog: CatalogRepository, private val epg: EpgRepository, private val user: UserRepository, private val player: PlayerController, private val preview: PreviewPlayer, private val db: NakashDb, val controls:PlaybackPreferences, val tmdbPrefs:TmdbPreferences, private val tmdb:tv.nakash.data.remote.TmdbRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(val profiles:tv.nakash.data.profile.ProfileStore, val session: AccountSession, private val catalog: CatalogRepository, private val epg: EpgRepository, private val user: UserRepository, val controls:PlaybackPreferences, val tmdbPrefs:TmdbPreferences, private val tmdb:tv.nakash.data.remote.TmdbRepository) : ViewModel() {
     val tmdbStatus=MutableStateFlow<String?>(null)
     fun saveTmdb(key:String,done:()->Unit)=viewModelScope.launch {
         val k=key.trim()
@@ -55,13 +53,7 @@ class SettingsViewModel @Inject constructor(val profiles:tv.nakash.data.profile.
         busy.value=false
     }
     fun restoreChannels() = viewModelScope.launch { user.favorites().first().filter { it.kind=="hidden_channel" }.forEach { user.setFavorite(it.kind,it.refId,false) }; status.value="כל הערוצים מוצגים שוב" }
-    fun logout()=viewModelScope.launch {
-        player.stop();preview.stop()
-        withContext(Dispatchers.IO) { db.clearAllTables() }
-        // This device forgets the profiles too (they stay on the sync server for the next sign-in).
-        profiles.clearAll(); profileSync.reset()
-        account.clear()
-    }
+    fun logout() = session.logout()
 }
 /**
  * Netflix-style settings (item 5): two columns — sections on the right (RTL start), rows on the left.
@@ -138,8 +130,10 @@ fun SettingsScreen(vm:SettingsViewModel=hiltViewModel()) {
                     Text("בנגן: שמאל אחורה, ימין קדימה, OK להשהיה. בשידור חי: מעלה/מטה להחלפת ערוץ, ימין למועדפים.",color=NakashColors.Dim,style=MaterialTheme.typography.labelLarge,modifier=Modifier.padding(start=16.dp,top=14.dp))
                 }
                 3 -> {
+                    val logoutError by vm.session.error.collectAsState()
                     SettingRow("החלפת פרופיל", vm.profiles.current.collectAsState().value?.name ?: "") {vm.profiles.signOutProfile()}
                     SettingRow("התנתקות","פרטי הכניסה, הרשימה והיסטוריית הצפייה במכשיר יימחקו",enabled=!busy) {confirm=true}
+                    logoutError?.let { Text(it, color = NakashColors.Live) }
                     Text("NakashTV ${tv.nakash.BuildConfig.VERSION_NAME} · לצפייה על המסך הגדול",color=NakashColors.Dim,style=MaterialTheme.typography.labelLarge,modifier=Modifier.padding(start=16.dp,top=14.dp))
                     val ctx=androidx.compose.ui.platform.LocalContext.current
                     val crash=remember {tv.nakash.CrashLog.summary(ctx)}

@@ -101,8 +101,10 @@ class ProfileSync @Inject constructor(
     /** Push what changed here, then pull what changed elsewhere. True when the server answered. */
     suspend fun syncNow(): Boolean = withContext(Dispatchers.IO) {
         if (!enabled) return@withContext false
-        val key = accountKey() ?: return@withContext false
-        lock.withLock { (push(key) && pull(key)).also { if (it) lastSyncAt = System.currentTimeMillis(); if (tv.nakash.BuildConfig.DEBUG) android.util.Log.i("NakashSync", "sync ok=$it holding=$holding") } }
+        lock.withLock {
+            val key = accountKey() ?: return@withLock false
+            (push(key) && pull(key)).also { if (it) lastSyncAt = System.currentTimeMillis(); if (tv.nakash.BuildConfig.DEBUG) android.util.Log.i("NakashSync", "sync ok=$it holding=$holding") }
+        }
     }
 
     private fun accountKey(): String? {
@@ -168,7 +170,14 @@ class ProfileSync @Inject constructor(
         return true
     }
 
-    fun reset() { prefs.edit().clear().apply() }
+    suspend fun clearAccount(clearLocal: suspend () -> Unit) {
+        pause()
+        lock.withLock {
+            clearLocal()
+            check(prefs.edit().clear().commit()) { "Could not reset profile sync" }
+            lastSyncAt = 0L
+        }
+    }
 
     private fun item(profile: String, kind: String, key: String, data: JsonElement?, deleted: Boolean, at: Long) = buildJsonObject {
         put("profile", profile); put("kind", kind); put("key", key); put("data", data ?: JsonNull); put("deleted", deleted); put("updatedAt", at)

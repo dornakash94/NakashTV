@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
@@ -60,6 +61,8 @@ class EpgRepository @Inject constructor(
      * Filler detection runs per channel/day after parsing.
      */
     private val xmltvLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun withSyncPaused(block: suspend () -> Unit) = xmltvLock.withLock { block() }
+
     suspend fun syncXmltv() = CatalogRepository.single(xmltvLock) { withContext(Dispatchers.IO) {
         val url = api.urls().xmltv()
         val resp = client.newCall(Request.Builder().url(url).build()).execute()

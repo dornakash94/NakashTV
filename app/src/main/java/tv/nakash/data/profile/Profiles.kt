@@ -137,7 +137,7 @@ class ProfileStore @Inject constructor(@ApplicationContext private val ctx: Cont
         dbs.getOrPut(id) { Room.databaseBuilder(ctx, ProfileDb::class.java, "profile_$id.db").addMigrations(PROFILE_DB_1_2).fallbackToDestructiveMigration().build() }
     }
 
-    fun clearAll() { prefs.edit().clear().apply(); _current.value = null; _all.value = emptyList(); synchronized(dbs) { dbs.values.forEach { it.close() }; dbs.clear() }
+    fun clearAll() { check(prefs.edit().clear().commit()) { "Could not clear profiles" }; _current.value = null; _all.value = emptyList(); synchronized(dbs) { dbs.values.forEach { it.close() }; dbs.clear() }
         ctx.databaseList().filter { it.startsWith("profile_") }.forEach { ctx.deleteDatabase(it) } }
 
     private fun save(list: List<Profile>) { prefs.edit().putString("list", json.encodeToString(ListSerializer(Profile.serializer()), list)).apply(); _all.value = list }

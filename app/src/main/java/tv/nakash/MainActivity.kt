@@ -3,6 +3,7 @@ package tv.nakash
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import dagger.hilt.android.AndroidEntryPoint
@@ -15,6 +16,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var accountStore: AccountStore
+    @Inject lateinit var accountSession: tv.nakash.data.local.AccountSession
     @Inject lateinit var profiles: tv.nakash.data.profile.ProfileStore
     @Inject lateinit var profileSync: tv.nakash.data.profile.ProfileSync
     @Inject lateinit var updater: tv.nakash.data.update.AppUpdater
@@ -106,12 +108,35 @@ class MainActivity : ComponentActivity() {
         setContent {
             NakashTheme {
                 val account by accountStore.account.collectAsState()
+                val loggingOut by accountSession.loggingOut.collectAsState()
                 // After the provider login: "מי צופה?" on every start, then the app as that profile.
                 val profile by profiles.current.collectAsState()
-                when {
-                    account == null -> LoginScreen()
-                    profile == null -> tv.nakash.ui.profile.ProfilePickerScreen()
-                    else -> androidx.compose.runtime.key(profile!!.id) { NakashNavHost() }
+                if (loggingOut) {
+                    androidx.activity.compose.BackHandler {}
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize(),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) { androidx.tv.material3.Text("מתנתקים…") }
+                } else androidx.compose.runtime.key(account) {
+                    val owner = androidx.compose.runtime.remember {
+                        object : androidx.lifecycle.ViewModelStoreOwner, androidx.lifecycle.HasDefaultViewModelProviderFactory {
+                            override val viewModelStore = androidx.lifecycle.ViewModelStore()
+                            override val defaultViewModelProviderFactory = this@MainActivity.defaultViewModelProviderFactory
+                            override val defaultViewModelCreationExtras = this@MainActivity.defaultViewModelCreationExtras
+                        }
+                    }
+                    androidx.compose.runtime.DisposableEffect(owner) {
+                        onDispose { owner.viewModelStore.clear() }
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,
+                    ) {
+                        when {
+                            account == null -> LoginScreen()
+                            profile == null -> tv.nakash.ui.profile.ProfilePickerScreen()
+                            else -> androidx.compose.runtime.key(profile!!.id) { NakashNavHost() }
+                        }
+                    }
                 }
                 // "גרסה חדשה זמינה" over whatever screen is up (it waits while the player is on screen).
                 androidx.compose.runtime.LaunchedEffect(Unit) { updater.start() }
